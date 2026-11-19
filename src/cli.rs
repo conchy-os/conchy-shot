@@ -41,6 +41,10 @@ pub struct CaptureOptions {
     /// Force per-output isolation mode.
     #[arg(long)]
     pub per_output: bool,
+    /// Portal mode (xdg-desktop-portal-conchy): write the selected area as PNG to this path only
+    /// (no clipboard, no notification, no config path). Exit code 0 when saved, 1 when cancelled.
+    #[arg(long, value_name = "PATH")]
+    pub portal_output: Option<PathBuf>,
 }
 
 impl Default for CaptureOptions {
@@ -51,6 +55,7 @@ impl Default for CaptureOptions {
             path: None,
             unified: false,
             per_output: false,
+            portal_output: None,
         }
     }
 }
@@ -72,6 +77,13 @@ mod tests {
     fn parses_hidden_clipboard_subcommand() {
         let cli = Cli::parse_from(["conchy-shot", "clipboard-serve"]);
         assert!(matches!(cli.command, Some(Command::ClipboardServe)));
+    }
+
+    #[test]
+    fn parses_portal_output() {
+        let cli = Cli::parse_from(["conchy-shot", "area", "--portal-output", "/tmp/x.png"]);
+        let Some(Command::Area(o)) = cli.command else { panic!("area expected") };
+        assert_eq!(o.portal_output.as_deref(), Some(std::path::Path::new("/tmp/x.png")));
     }
 
     #[test]

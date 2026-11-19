@@ -18,12 +18,12 @@ use clap::Parser;
 use tracing_subscriber::EnvFilter;
 
 use crate::{
-    capture::CaptureBackend,
+    capture::{encode_png, CaptureBackend},
     cli::{CaptureOptions, Cli, Command},
     clipboard::serve_png_clipboard,
     config::{config_path, AppConfig, MultiMonitorMode},
     overlay::select_region,
-    save::persist_capture,
+    save::{persist_capture, save_png},
 };
 
 fn main() -> Result<()> {
@@ -71,6 +71,10 @@ fn main() -> Result<()> {
             let selection = select_region(snapshot.clone(), config.clone(), options.show_pointer)?;
 
             let Some(selection) = selection else {
+                // Portal mode: cancellation is reported through the exit code.
+                if options.portal_output.is_some() {
+                    std::process::exit(1);
+                }
                 return Ok(());
             };
 
@@ -79,6 +83,11 @@ fn main() -> Result<()> {
                 selection.show_pointer,
                 &selection.annotations,
             )?;
+
+            if let Some(out) = options.portal_output.as_deref() {
+                save_png(&encode_png(&image)?, out)?;
+                return Ok(());
+            }
 
             let write_to_disk = options.write_to_disk && selection.write_to_disk;
             let path = if write_to_disk {
