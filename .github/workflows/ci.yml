@@ -14,7 +14,7 @@ jobs:
     steps:
       - name: Install Void build dependencies
         shell: sh
-        run: xbps-install -Suy xbps && xbps-install -uy && xbps-install -y rust cargo git bash zstd pkg-config gcc pango-devel cairo-devel glib-devel wayland-devel dbus-devel libdrm-devel libgbm-devel libxkbcommon-devel vulkan-loader-devel MesaLib-devel libglvnd-devel && git config --global --add safe.directory '*'
+        run: xbps-install -Suy xbps && xbps-install -uy && xbps-install -y rust cargo git bash zstd pkg-config gcc pango-devel cairo-devel glib-devel wayland-devel dbus-devel libdrm-devel libgbm-devel libxkbcommon-devel vulkan-loader-devel MesaLib-devel libglvnd-devel dejavu-fonts-ttf && git config --global --add safe.directory '*'
 
       - uses: actions/checkout@v4
 
