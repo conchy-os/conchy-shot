@@ -1,7 +1,7 @@
 #![allow(dead_code)]
 
-use std::f64::consts::{PI, TAU};
 use cairo::Context;
+use std::f64::consts::{PI, TAU};
 
 use crate::annotation::Tool;
 use crate::geometry::{Point, Rect, Size};
@@ -257,7 +257,11 @@ fn paint_vector_icon(
             cr.set_line_width(1.4);
             cr.arc(cx, cy, 7.5, 0.0, TAU);
             cr.stroke()?;
-            cr.select_font_face("sans-serif", cairo::FontSlant::Normal, cairo::FontWeight::Bold);
+            cr.select_font_face(
+                "sans-serif",
+                cairo::FontSlant::Normal,
+                cairo::FontWeight::Bold,
+            );
             cr.set_font_size(10.0);
             let ext = cr.text_extents("1")?;
             cr.move_to(

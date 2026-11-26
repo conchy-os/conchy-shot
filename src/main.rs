@@ -1,23 +1,8 @@
-mod annotation;
-mod capture;
-mod cli;
-mod clipboard;
-mod config;
-mod geometry;
-mod kdl_config;
-mod overlay;
-mod overlay_renderer;
-mod render;
-mod ring_menu;
-mod save;
-mod state;
-mod theme;
-
 use anyhow::Result;
 use clap::Parser;
 use tracing_subscriber::EnvFilter;
 
-use crate::{
+use conchy_shot::{
     capture::{encode_png, CaptureBackend},
     cli::{CaptureOptions, Cli, Command},
     clipboard::serve_png_clipboard,
@@ -35,7 +20,9 @@ fn main() -> Result<()> {
         .init();
 
     let cli = Cli::parse();
-    let command = cli.command.unwrap_or(Command::Area(CaptureOptions::default()));
+    let command = cli
+        .command
+        .unwrap_or(Command::Area(CaptureOptions::default()));
 
     match command {
         Command::ClipboardServe => serve_png_clipboard(),
@@ -46,10 +33,8 @@ fn main() -> Result<()> {
         Command::Screen(options) => {
             let config = AppConfig::load()?;
             let backend = CaptureBackend::new()?;
-            let image = backend.screenshot_output(
-                options.output.as_deref(),
-                options.capture.show_pointer,
-            )?;
+            let image = backend
+                .screenshot_output(options.output.as_deref(), options.capture.show_pointer)?;
             let path = if options.capture.write_to_disk {
                 config.resolve_output_path(options.capture.path.as_deref())?
             } else {

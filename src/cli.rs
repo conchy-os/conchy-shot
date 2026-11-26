@@ -1,5 +1,5 @@
-use std::path::PathBuf;
 use clap::{Args, Parser, Subcommand};
+use std::path::PathBuf;
 
 #[derive(Debug, Parser)]
 #[command(
@@ -82,8 +82,13 @@ mod tests {
     #[test]
     fn parses_portal_output() {
         let cli = Cli::parse_from(["conchy-shot", "area", "--portal-output", "/tmp/x.png"]);
-        let Some(Command::Area(o)) = cli.command else { panic!("area expected") };
-        assert_eq!(o.portal_output.as_deref(), Some(std::path::Path::new("/tmp/x.png")));
+        let Some(Command::Area(o)) = cli.command else {
+            panic!("area expected")
+        };
+        assert_eq!(
+            o.portal_output.as_deref(),
+            Some(std::path::Path::new("/tmp/x.png"))
+        );
     }
 
     #[test]

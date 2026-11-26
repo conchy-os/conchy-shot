@@ -53,12 +53,15 @@ pub struct SelectionModel {
 }
 
 impl SelectionModel {
-    pub fn new(
-        outputs: Vec<OutputState>,
-        default_output: usize,
-        show_pointer: bool,
-    ) -> Self {
-        Self::with_mode(outputs, default_output, show_pointer, MultiMonitorMode::Unified, true, 3.5)
+    pub fn new(outputs: Vec<OutputState>, default_output: usize, show_pointer: bool) -> Self {
+        Self::with_mode(
+            outputs,
+            default_output,
+            show_pointer,
+            MultiMonitorMode::Unified,
+            true,
+            3.5,
+        )
     }
 
     pub fn with_mode(
@@ -597,7 +600,10 @@ mod tests {
         assert!(model.pointer_down(0, Point::new(1000, 500), false));
         // Drag to monitor 1 at (500, 600) -> global (2420, 600)
         assert!(model.pointer_motion(1, Point::new(500, 600)));
-        assert_eq!(model.pointer_up(1, Point::new(500, 600), false), PointerUpOutcome::Redraw);
+        assert_eq!(
+            model.pointer_up(1, Point::new(500, 600), false),
+            PointerUpOutcome::Redraw
+        );
 
         let cap = model.capture_region();
         assert_eq!(cap.x, 1000);
@@ -624,7 +630,10 @@ mod tests {
         assert!(model.pointer_down(0, Point::new(100, 100), false));
         assert!(model.in_progress_annotation.is_some());
         assert!(model.pointer_motion(0, Point::new(150, 150)));
-        assert_eq!(model.pointer_up(0, Point::new(150, 150), false), PointerUpOutcome::Redraw);
+        assert_eq!(
+            model.pointer_up(0, Point::new(150, 150), false),
+            PointerUpOutcome::Redraw
+        );
 
         assert_eq!(model.annotations.len(), 1);
         if let Annotation::Step { number, target, .. } = &model.annotations[0] {

@@ -1,10 +1,10 @@
 #![allow(dead_code)]
 
-use anyhow::{Context, Result, bail};
+use anyhow::{bail, Context, Result};
 use image::{DynamicImage, ImageFormat};
 use libwayshot::{
-    WayshotConnection,
     region::{LogicalRegion, Position, Region, Size as ShotSize},
+    WayshotConnection,
 };
 use wayland_client::protocol::wl_output::Transform;
 
@@ -203,7 +203,8 @@ impl CaptureSnapshot {
 
         // Apply vector annotations via Cairo
         if !annotations.is_empty() {
-            let mut surface = cairo::ImageSurface::create(cairo::Format::ARgb32, width as i32, height as i32)?;
+            let mut surface =
+                cairo::ImageSurface::create(cairo::Format::ARgb32, width as i32, height as i32)?;
             {
                 // Copy current pixels to cairo surface
                 {
@@ -247,7 +248,11 @@ impl CaptureSnapshot {
                             ((c as u32 * 255) / a as u32).min(255) as u8
                         }
                     };
-                    final_img.put_pixel(x, y, image::Rgba([unpremul(r), unpremul(g), unpremul(b), a]));
+                    final_img.put_pixel(
+                        x,
+                        y,
+                        image::Rgba([unpremul(r), unpremul(g), unpremul(b), a]),
+                    );
                 }
             }
         }
@@ -289,7 +294,10 @@ fn detect_output_under_pointer(outputs: &[CaptureOutput]) -> Result<&CaptureOutp
 fn diff_byte_count(output: &CaptureOutput) -> usize {
     let with = output.screenshot_with_pointer.as_bytes();
     let without = output.screenshot_without_pointer.as_bytes();
-    with.iter().zip(without.iter()).filter(|(a, b)| a != b).count()
+    with.iter()
+        .zip(without.iter())
+        .filter(|(a, b)| a != b)
+        .count()
 }
 
 fn screenshot_variant(output: &CaptureOutput, show_pointer: bool) -> DynamicImage {

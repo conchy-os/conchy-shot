@@ -2,7 +2,7 @@ use std::env;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::process::{Child, Command, Stdio};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{bail, Context, Result};
 use wl_clipboard_rs::copy::{MimeType, Options, Source};
 
 const READY_SIGNAL: &str = "ready";

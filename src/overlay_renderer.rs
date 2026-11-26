@@ -17,9 +17,9 @@ use wgpu::util::DeviceExt;
 use crate::{
     geometry::{Rect, Size},
     render::{
-        dimensions_label_position, paint_dimensions, paint_masks_and_border,
-        paint_panel, panel_location, render_dimensions_label, DIMENSIONS_MAX_HEIGHT,
-        DIMENSIONS_MAX_WIDTH, HANDLE_SIZE, PanelAssets, PixelSurface,
+        dimensions_label_position, paint_dimensions, paint_masks_and_border, paint_panel,
+        panel_location, render_dimensions_label, PanelAssets, PixelSurface, DIMENSIONS_MAX_HEIGHT,
+        DIMENSIONS_MAX_WIDTH, HANDLE_SIZE,
     },
     state::SelectionModel,
     theme::Theme,
@@ -38,8 +38,8 @@ pub struct RendererOutputInit {
 
 #[allow(dead_code)]
 pub(crate) enum OverlayRenderer {
-    Wgpu(WgpuRenderer),
-    Shm(ShmRenderer),
+    Wgpu(Box<WgpuRenderer>),
+    Shm(Box<ShmRenderer>),
 }
 
 impl OverlayRenderer {
@@ -50,7 +50,9 @@ impl OverlayRenderer {
         panels: PanelAssets,
         theme: Theme,
     ) -> Result<Self> {
-        Ok(Self::Shm(ShmRenderer::new(shm, outputs, panels, theme)?))
+        Ok(Self::Shm(Box::new(ShmRenderer::new(
+            shm, outputs, panels, theme,
+        )?)))
     }
 
     pub fn resize_output(
@@ -99,7 +101,12 @@ fn create_image_surface_from_pixel_surface(ps: &PixelSurface) -> Result<cairo::I
 }
 
 impl ShmRenderer {
-    fn new(shm: &Shm, outputs: Vec<RendererOutputInit>, panels: PanelAssets, theme: Theme) -> Result<Self> {
+    fn new(
+        shm: &Shm,
+        outputs: Vec<RendererOutputInit>,
+        panels: PanelAssets,
+        theme: Theme,
+    ) -> Result<Self> {
         let mut renderer_outputs = Vec::with_capacity(outputs.len());
         for output in outputs {
             output.wl_surface.set_buffer_scale(1);
@@ -172,12 +179,19 @@ impl ShmRenderer {
                 // 2. Real-time Pixelate / Blur annotations applied directly to the background!
                 for ann in model.annotations_on_output(index) {
                     if let crate::annotation::Annotation::Blur { rect, cell_size } = ann {
-                        let _ = crate::annotation::paint_pixelate_region(&cr, bg_surface, rect, cell_size);
+                        let _ = crate::annotation::paint_pixelate_region(
+                            &cr, bg_surface, rect, cell_size,
+                        );
                     }
                 }
 
                 // 3. Draw masks outside selection and selection border
-                paint_masks_and_border(&cr, output.logical_size, model.selection_on_output(index), &self.theme)?;
+                paint_masks_and_border(
+                    &cr,
+                    output.logical_size,
+                    model.selection_on_output(index),
+                    &self.theme,
+                )?;
 
                 let panel = if model.show_pointer {
                     &mut self.panels.hide_pointer
@@ -202,7 +216,8 @@ impl ShmRenderer {
                 // 5. Draw Ring Menu
                 if index == model.selected_output_index() {
                     if let Some(ring) = &model.ring_menu {
-                        let _ = ring.paint(&cr, &self.theme, model.active_tool, model.current_color);
+                        let _ =
+                            ring.paint(&cr, &self.theme, model.active_tool, model.current_color);
                     }
                 }
             }
@@ -294,7 +309,12 @@ struct SolidInstance {
 }
 
 impl WgpuRenderer {
-    fn new(conn: &Connection, outputs: &[RendererOutputInit], panels: PanelAssets, theme: Theme) -> Result<Self> {
+    fn new(
+        conn: &Connection,
+        outputs: &[RendererOutputInit],
+        panels: PanelAssets,
+        theme: Theme,
+    ) -> Result<Self> {
         let instance = wgpu::Instance::default();
 
         let raw_display_handle = RawDisplayHandle::Wayland(WaylandDisplayHandle::new(
@@ -654,8 +674,7 @@ impl WgpuRenderer {
             bytemuck::cast_slice(&all_textured),
         );
 
-        let solid_instances =
-            solid_instances(output.logical_size, selection, &self.theme);
+        let solid_instances = solid_instances(output.logical_size, selection, &self.theme);
         self.queue.write_buffer(
             &output.solid_instances,
             0,
@@ -1147,14 +1166,20 @@ fn textured_instances(
     ]
 }
 
-fn solid_instances(output_size: Size, selection: Option<Rect>, theme: &Theme) -> Vec<SolidInstance> {
+fn solid_instances(
+    output_size: Size,
+    selection: Option<Rect>,
+    theme: &Theme,
+) -> Vec<SolidInstance> {
     let dim = theme.dim_mask.as_f32_array();
     let accent = theme.accent.as_f32_array();
     let mut instances = Vec::with_capacity(MAX_SOLID_INSTANCES);
     if let Some(selection) = selection {
-        instances.extend(mask_rects(output_size, selection).into_iter().map(|rect| SolidInstance {
-            rect: rect_to_f32(rect),
-            color: dim,
+        instances.extend(mask_rects(output_size, selection).into_iter().map(|rect| {
+            SolidInstance {
+                rect: rect_to_f32(rect),
+                color: dim,
+            }
         }));
         instances.extend(
             border_rects(selection)
@@ -1186,9 +1211,24 @@ fn corner_handle_rects(selection: Rect) -> [Rect; 4] {
     let half = hs / 2;
     [
         Rect::new(selection.x - half, selection.y - half, hs, hs),
-        Rect::new(selection.x + selection.width - half, selection.y - half, hs, hs),
-        Rect::new(selection.x - half, selection.y + selection.height - half, hs, hs),
-        Rect::new(selection.x + selection.width - half, selection.y + selection.height - half, hs, hs),
+        Rect::new(
+            selection.x + selection.width - half,
+            selection.y - half,
+            hs,
+            hs,
+        ),
+        Rect::new(
+            selection.x - half,
+            selection.y + selection.height - half,
+            hs,
+            hs,
+        ),
+        Rect::new(
+            selection.x + selection.width - half,
+            selection.y + selection.height - half,
+            hs,
+            hs,
+        ),
     ]
 }
 

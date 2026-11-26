@@ -201,7 +201,8 @@ pub fn render_dimensions_label(width: i32, height: i32, theme: &Theme) -> Result
     let ox = (DIMENSIONS_MAX_WIDTH - pill_w) / 2;
     let oy = (DIMENSIONS_MAX_HEIGHT - pill_h) / 2;
 
-    let surface = ImageSurface::create(Format::ARgb32, DIMENSIONS_MAX_WIDTH, DIMENSIONS_MAX_HEIGHT)?;
+    let surface =
+        ImageSurface::create(Format::ARgb32, DIMENSIONS_MAX_WIDTH, DIMENSIONS_MAX_HEIGHT)?;
     {
         let cr = Context::new(&surface)?;
         rounded_rect(
@@ -261,11 +262,8 @@ pub fn paint_dimensions(
     selection: Rect,
     output_size: Size,
 ) -> Result<()> {
-    let pos = dimensions_label_position(
-        selection,
-        Size::new(label.width, label.height),
-        output_size,
-    );
+    let pos =
+        dimensions_label_position(selection, Size::new(label.width, label.height), output_size);
     let mut surface = ImageSurface::create(Format::ARgb32, label.width, label.height)?;
     {
         let mut data = surface.data()?;
@@ -314,7 +312,14 @@ fn render_panel(text: &str, theme: &Theme) -> Result<PixelSurface> {
 
         // Rounded-rect background
         let inset = BORDER / 2.0;
-        rounded_rect(&cr, inset, inset, width as f64 - BORDER, height as f64 - BORDER, CORNER_RADIUS);
+        rounded_rect(
+            &cr,
+            inset,
+            inset,
+            width as f64 - BORDER,
+            height as f64 - BORDER,
+            CORNER_RADIUS,
+        );
         cr.save()?;
         cr.clip_preserve();
         theme.panel_bg.set_source(&cr);

@@ -110,15 +110,15 @@ impl AppConfig {
         if let Ok(kdl_path) = conchy_kdl_path() {
             if kdl_path.exists() {
                 if let Ok(kdl_cfg) = ConchyKdlConfig::parse_file(&kdl_path) {
-                    let theme = crate::theme::resolve_theme(
-                        kdl_cfg.theme_name.as_deref(),
-                        None,
-                    ).unwrap_or_default();
+                    let theme = crate::theme::resolve_theme(kdl_cfg.theme_name.as_deref(), None)
+                        .unwrap_or_default();
                     return Ok(Self {
                         multi_monitor: kdl_cfg.multi_monitor,
                         ring_menu: kdl_cfg.ring_menu,
                         stroke_width: kdl_cfg.stroke_width,
-                        screenshot_path: kdl_cfg.screenshot_path.or_else(|| Some(default_screenshot_pattern())),
+                        screenshot_path: kdl_cfg
+                            .screenshot_path
+                            .or_else(|| Some(default_screenshot_pattern())),
                         keymap: Keymap::default(),
                         theme,
                     });
@@ -143,10 +143,8 @@ impl AppConfig {
         let defaults = Keymap::default();
         let file_keymap = file.keymap.unwrap_or_default();
         let file_theme = file.theme.unwrap_or_default();
-        let theme = crate::theme::resolve_theme(
-            file_theme.name.as_deref(),
-            file_theme.flavor.as_deref(),
-        )?;
+        let theme =
+            crate::theme::resolve_theme(file_theme.name.as_deref(), file_theme.flavor.as_deref())?;
 
         Ok(Self {
             multi_monitor: file.multi_monitor.unwrap_or(MultiMonitorMode::Unified),
@@ -261,10 +259,7 @@ fn expand_tilde(path: &Path) -> PathBuf {
     path.to_path_buf()
 }
 
-fn parse_bindings(
-    raw: Option<Vec<String>>,
-    default: Vec<KeyBinding>,
-) -> Result<Vec<KeyBinding>> {
+fn parse_bindings(raw: Option<Vec<String>>, default: Vec<KeyBinding>) -> Result<Vec<KeyBinding>> {
     let Some(raw) = raw else {
         return Ok(default);
     };

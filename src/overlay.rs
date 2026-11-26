@@ -9,24 +9,24 @@ use smithay_client_toolkit::{
     registry::{ProvidesRegistryState, RegistryState},
     registry_handlers,
     seat::{
-        Capability, SeatHandler, SeatState,
         keyboard::{KeyEvent, KeyboardHandler, Modifiers, RawModifiers},
         pointer::{PointerEvent, PointerEventKind, PointerHandler},
         touch::TouchHandler,
+        Capability, SeatHandler, SeatState,
     },
     shell::{
-        WaylandSurface,
         wlr_layer::{
             Anchor, KeyboardInteractivity, Layer, LayerShell, LayerShellHandler, LayerSurface,
             LayerSurfaceConfigure,
         },
+        WaylandSurface,
     },
     shm::{Shm, ShmHandler},
 };
 use wayland_client::{
-    Connection, QueueHandle,
     globals::registry_queue_init,
     protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_surface, wl_touch},
+    Connection, QueueHandle,
 };
 
 use crate::{
@@ -34,7 +34,7 @@ use crate::{
     config::{AppConfig, KeyBinding},
     geometry::{Point, Rect, Size},
     overlay_renderer::{OverlayRenderer, RendererOutputInit},
-    render::{PanelAssets, PixelSurface, build_panel_assets, capture_button_hit},
+    render::{build_panel_assets, capture_button_hit, PanelAssets, PixelSurface},
     state::{ButtonState, OutputState as ModelOutputState, PointerUpOutcome, SelectionModel},
 };
 
@@ -741,10 +741,8 @@ impl PointerHandler for OverlayApp {
                         }
                     }
                 }
-                PointerEventKind::Release { button, .. } => {
-                    if button == 0x110 {
-                        self.handle_surface_pointer_up(index, point);
-                    }
+                PointerEventKind::Release { button: 0x110, .. } => {
+                    self.handle_surface_pointer_up(index, point);
                 }
                 _ => {}
             }

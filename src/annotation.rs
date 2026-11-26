@@ -1,8 +1,8 @@
 #![allow(dead_code)]
 
-use std::f64::consts::{PI, TAU};
 use cairo::Context;
 use serde::{Deserialize, Serialize};
+use std::f64::consts::{PI, TAU};
 
 use crate::geometry::{Point, Rect};
 
@@ -295,7 +295,11 @@ impl Annotation {
                 }
 
                 let text = format!("{number}");
-                cr.select_font_face("sans-serif", cairo::FontSlant::Normal, cairo::FontWeight::Bold);
+                cr.select_font_face(
+                    "sans-serif",
+                    cairo::FontSlant::Normal,
+                    cairo::FontWeight::Bold,
+                );
                 let font_size = if *number >= 100 {
                     *radius * 0.95
                 } else if *number >= 10 {
@@ -320,7 +324,11 @@ impl Annotation {
             } => {
                 cr.save()?;
                 cr.set_source_rgba(color[0], color[1], color[2], color[3]);
-                cr.select_font_face("sans-serif", cairo::FontSlant::Normal, cairo::FontWeight::Bold);
+                cr.select_font_face(
+                    "sans-serif",
+                    cairo::FontSlant::Normal,
+                    cairo::FontWeight::Bold,
+                );
                 cr.set_font_size(*font_size);
                 cr.move_to(pos.x as f64, pos.y as f64);
                 cr.show_text(text)?;
@@ -419,14 +427,7 @@ pub fn paint_pixelate_region(
     // Upscale with Nearest-Neighbor interpolation (pure chunky mosaic pixelation)
     let pattern = cairo::SurfacePattern::create(&small_surf);
     pattern.set_filter(cairo::Filter::Nearest);
-    let matrix = cairo::Matrix::new(
-        1.0 / block,
-        0.0,
-        0.0,
-        1.0 / block,
-        -rx / block,
-        -ry / block,
-    );
+    let matrix = cairo::Matrix::new(1.0 / block, 0.0, 0.0, 1.0 / block, -rx / block, -ry / block);
     pattern.set_matrix(matrix);
 
     cr.set_source(&pattern)?;
@@ -479,13 +480,13 @@ pub fn apply_pixelate(img: &mut image::RgbaImage, rect: Rect, block_size: u32) {
                 }
             }
 
-            if count > 0 {
-                let avg = image::Rgba([
-                    (r_total / count) as u8,
-                    (g_total / count) as u8,
-                    (b_total / count) as u8,
-                    (a_total / count) as u8,
-                ]);
+            if let (Some(r), Some(g), Some(b), Some(a)) = (
+                r_total.checked_div(count),
+                g_total.checked_div(count),
+                b_total.checked_div(count),
+                a_total.checked_div(count),
+            ) {
+                let avg = image::Rgba([r as u8, g as u8, b as u8, a as u8]);
 
                 for y in by..max_y {
                     for x in bx..max_x {

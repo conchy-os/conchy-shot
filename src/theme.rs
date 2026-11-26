@@ -1,4 +1,4 @@
-/// Configurable color themes for the overlay UI.
+//! Configurable color themes for the overlay UI.
 
 /// An RGBA color with components in the 0.0–1.0 range.
 #[derive(Debug, Clone, Copy)]
@@ -21,7 +21,7 @@ impl Rgba {
     }
 
     /// Format as `#RRGGBB` hex for use in Pango markup attributes.
-    pub fn to_hex_rgb(&self) -> String {
+    pub fn to_hex_rgb(self) -> String {
         format!(
             "#{:02X}{:02X}{:02X}",
             (self.r * 255.0).round() as u8,
@@ -90,11 +90,11 @@ impl Default for Theme {
 impl Theme {
     pub fn catppuccin_mocha() -> Self {
         Self {
-            panel_bg: rgb(0x18, 0x18, 0x25),      // Mantle
+            panel_bg: rgb(0x18, 0x18, 0x25),       // Mantle
             panel_border: rgb(0x45, 0x47, 0x5A),   // Surface1
             text: rgb(0xBA, 0xC2, 0xDE),           // Subtext1
             text_dim: rgb(0xA6, 0xAD, 0xC8),       // Subtext0
-            badge_bg: rgb(0x31, 0x32, 0x44),        // Surface0
+            badge_bg: rgb(0x31, 0x32, 0x44),       // Surface0
             badge_text: rgb(0xB4, 0xBE, 0xFE),     // Lavender
             accent: rgb(0xB4, 0xBE, 0xFE),         // Lavender
             dim_mask: rgba(0x11, 0x11, 0x1B, 0.5), // Crust
@@ -103,11 +103,11 @@ impl Theme {
 
     pub fn catppuccin_macchiato() -> Self {
         Self {
-            panel_bg: rgb(0x1E, 0x20, 0x30),      // Mantle
+            panel_bg: rgb(0x1E, 0x20, 0x30),       // Mantle
             panel_border: rgb(0x49, 0x4D, 0x64),   // Surface1
             text: rgb(0xB8, 0xC0, 0xE0),           // Subtext1
             text_dim: rgb(0xA5, 0xAD, 0xCB),       // Subtext0
-            badge_bg: rgb(0x36, 0x3A, 0x4F),        // Surface0
+            badge_bg: rgb(0x36, 0x3A, 0x4F),       // Surface0
             badge_text: rgb(0xB7, 0xBD, 0xF8),     // Lavender
             accent: rgb(0xB7, 0xBD, 0xF8),         // Lavender
             dim_mask: rgba(0x18, 0x19, 0x26, 0.5), // Crust
@@ -116,11 +116,11 @@ impl Theme {
 
     pub fn catppuccin_frappe() -> Self {
         Self {
-            panel_bg: rgb(0x29, 0x2C, 0x3C),      // Mantle
+            panel_bg: rgb(0x29, 0x2C, 0x3C),       // Mantle
             panel_border: rgb(0x51, 0x57, 0x6D),   // Surface1
             text: rgb(0xB5, 0xBF, 0xE2),           // Subtext1
             text_dim: rgb(0xA5, 0xAD, 0xCE),       // Subtext0
-            badge_bg: rgb(0x41, 0x45, 0x59),        // Surface0
+            badge_bg: rgb(0x41, 0x45, 0x59),       // Surface0
             badge_text: rgb(0xBA, 0xBB, 0xF1),     // Lavender
             accent: rgb(0xBA, 0xBB, 0xF1),         // Lavender
             dim_mask: rgba(0x23, 0x26, 0x34, 0.5), // Crust
@@ -129,11 +129,11 @@ impl Theme {
 
     pub fn catppuccin_latte() -> Self {
         Self {
-            panel_bg: rgb(0xE6, 0xE9, 0xEF),      // Mantle
+            panel_bg: rgb(0xE6, 0xE9, 0xEF),       // Mantle
             panel_border: rgb(0xBC, 0xC0, 0xCC),   // Surface1
             text: rgb(0x5C, 0x5F, 0x77),           // Subtext1
             text_dim: rgb(0x6C, 0x6F, 0x85),       // Subtext0
-            badge_bg: rgb(0xCC, 0xD0, 0xDA),        // Surface0
+            badge_bg: rgb(0xCC, 0xD0, 0xDA),       // Surface0
             badge_text: rgb(0x72, 0x87, 0xFD),     // Lavender
             accent: rgb(0x72, 0x87, 0xFD),         // Lavender
             dim_mask: rgba(0xFF, 0xFF, 0xFF, 0.4), // Light wash

@@ -1,10 +1,10 @@
 #![allow(dead_code)]
 
-use std::fs;
-use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use directories::ProjectDirs;
 use kdl::KdlDocument;
+use std::fs;
+use std::path::{Path, PathBuf};
 
 use crate::config::MultiMonitorMode;
 
