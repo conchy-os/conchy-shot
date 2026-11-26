@@ -42,7 +42,7 @@
 ### Void Linux (`glibc`) Build Dependencies
 
 ```sh
-xbps-install -y pkg-config gcc pango-devel cairo-devel glib-devel wayland-devel dbus-devel libdrm-devel libgbm-devel libxkbcommon-devel vulkan-loader-devel
+xbps-install -y pkg-config gcc pango-devel cairo-devel glib-devel wayland-devel dbus-devel libdrm-devel libgbm-devel libxkbcommon-devel vulkan-loader-devel MesaLib-devel libglvnd-devel
 ```
 
 ### Cargo Commands
