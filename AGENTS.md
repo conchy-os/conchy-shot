@@ -9,7 +9,7 @@
 - **One utility = one task**: Keep `conchy-shot` strictly scoped to Wayland screenshot capture, interactive region selection, annotation, and persistence/clipboard output. Do not pull compositor, portal, bar, or session-manager responsibilities into this crate.
 - **Target distributions**: **Void Linux (`glibc` / `runit` / `xbps`)** is the primary target; **Arch Linux** is secondary.
 - **Branching model**: Single long-lived branch `main`. Create short-lived PR branches when needed and delete them after merge.
-- **Roadmap workflow**: Cross-repo milestones and task statuses are tracked in `conchy-os/ROADMAP.md` and `conchy-os/roadmap.json` inside the `conchy-os` repository.
+- **Roadmap workflow**: Cross-repo milestones and task statuses are tracked in `conchy-os/ROADMAP.md` and `conchy-os/roadmap.json` inside the `conchy-os` repository; follow [`../conchy-os/.agents/skills/conchy-dev/SKILL.md`](../conchy-os/.agents/skills/conchy-dev/SKILL.md).
 - **Comment language**: Write all code comments and docstrings in **English**.
 
 ## Safety & Session Isolation Rules
