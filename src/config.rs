@@ -7,7 +7,7 @@ use directories::{ProjectDirs, UserDirs};
 use serde::{Deserialize, Serialize};
 use smithay_client_toolkit::seat::keyboard::{Keysym, Modifiers};
 
-use crate::kdl_config::{conchy_kdl_path, ConchyKdlConfig};
+use crate::kdl_config::{conchy_kdl_path, defaults_kdl_path, ConchyKdlConfig};
 use crate::theme::Theme;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -106,28 +106,35 @@ impl Default for AppConfig {
 
 impl AppConfig {
     pub fn load() -> Result<Self> {
-        // Priority 1: Check KDL config (Conchy OS standard: ~/.config/conchy/shot.kdl)
-        if let Ok(kdl_path) = conchy_kdl_path() {
-            if kdl_path.exists() {
-                if let Ok(kdl_cfg) = ConchyKdlConfig::parse_file(&kdl_path) {
-                    let theme = crate::theme::resolve_theme(kdl_cfg.theme_name.as_deref(), None)
-                        .unwrap_or_default();
-                    return Ok(Self {
-                        multi_monitor: kdl_cfg.multi_monitor,
-                        ring_menu: kdl_cfg.ring_menu,
-                        stroke_width: kdl_cfg.stroke_width,
-                        screenshot_path: kdl_cfg
-                            .screenshot_path
-                            .or_else(|| Some(default_screenshot_pattern())),
-                        keymap: Keymap::default(),
-                        theme,
-                    });
-                }
+        let user_kdl = conchy_kdl_path().ok();
+        let user_has_kdl = user_kdl.as_ref().is_some_and(|p| p.exists());
+        let legacy_toml = config_path().ok();
+        let use_legacy_toml = !user_has_kdl && legacy_toml.as_ref().is_some_and(|p| p.exists());
+
+        // Priority 1: Layered KDL config (factory defaults + ~/.config/conchy/shot.kdl)
+        if !use_legacy_toml {
+            let defaults_path = defaults_kdl_path();
+            if let Some(kdl_cfg) = ConchyKdlConfig::load_layered(
+                &defaults_path,
+                user_kdl.as_deref().unwrap_or(Path::new("")),
+            ) {
+                let theme = crate::theme::resolve_theme(kdl_cfg.theme_name.as_deref(), None)
+                    .unwrap_or_default();
+                return Ok(Self {
+                    multi_monitor: kdl_cfg.multi_monitor,
+                    ring_menu: kdl_cfg.ring_menu,
+                    stroke_width: kdl_cfg.stroke_width,
+                    screenshot_path: kdl_cfg
+                        .screenshot_path
+                        .or_else(|| Some(default_screenshot_pattern())),
+                    keymap: Keymap::default(),
+                    theme,
+                });
             }
         }
 
         // Priority 2: Check TOML config
-        let path = config_path()?;
+        let path = legacy_toml.unwrap_or(config_path()?);
         if !path.exists() {
             return Ok(Self::default());
         }
