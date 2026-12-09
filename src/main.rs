@@ -13,6 +13,7 @@ use conchy_shot::{
 
 fn main() -> Result<()> {
     tracing_subscriber::fmt()
+        .with_writer(std::io::stderr)
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
         )
@@ -20,6 +21,7 @@ fn main() -> Result<()> {
         .init();
 
     let cli = Cli::parse();
+    let select_mode = cli.select;
     let command = cli
         .command
         .unwrap_or(Command::Area(CaptureOptions::default()));
@@ -56,12 +58,17 @@ fn main() -> Result<()> {
             let selection = select_region(snapshot.clone(), config.clone(), options.show_pointer)?;
 
             let Some(selection) = selection else {
-                // Portal mode: cancellation is reported through the exit code.
-                if options.portal_output.is_some() {
+                // Portal and --select modes report cancellation through the exit code.
+                if select_mode || options.portal_output.is_some() {
                     std::process::exit(1);
                 }
                 return Ok(());
             };
+
+            if select_mode {
+                println!("{}", selection.region.format_geometry());
+                return Ok(());
+            }
 
             let image = snapshot.crop_and_stitch(
                 selection.region,

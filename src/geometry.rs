@@ -145,6 +145,61 @@ impl Rect {
             height,
         }
     }
+
+    /// Format this rectangle as `X,Y WxH` (slurp / `conchy-rec` compatible).
+    pub fn format_geometry(&self) -> String {
+        format!("{},{} {}x{}", self.x, self.y, self.width, self.height)
+    }
+
+    /// Parse a region geometry string in `X,Y WxH` format.
+    pub fn parse_geometry(input: &str) -> Result<Self, String> {
+        let trimmed = input.trim();
+        let mut parts = trimmed.split_whitespace();
+        let origin = parts
+            .next()
+            .ok_or_else(|| "empty geometry string".to_string())?;
+        let dims = parts
+            .next()
+            .ok_or_else(|| format!("missing dimensions in geometry '{trimmed}'"))?;
+        if parts.next().is_some() {
+            return Err(format!(
+                "unexpected trailing tokens in geometry '{trimmed}'"
+            ));
+        }
+
+        let (x_str, y_str) = origin
+            .split_once(',')
+            .ok_or_else(|| format!("invalid origin '{origin}', expected 'X,Y'"))?;
+        let x: i32 = x_str
+            .parse()
+            .map_err(|_| format!("invalid X coordinate '{x_str}'"))?;
+        let y: i32 = y_str
+            .parse()
+            .map_err(|_| format!("invalid Y coordinate '{y_str}'"))?;
+
+        let (w_str, h_str) = dims
+            .split_once('x')
+            .ok_or_else(|| format!("invalid dimensions '{dims}', expected 'WxH'"))?;
+        let width: i32 = w_str
+            .parse()
+            .map_err(|_| format!("invalid width '{w_str}'"))?;
+        let height: i32 = h_str
+            .parse()
+            .map_err(|_| format!("invalid height '{h_str}'"))?;
+
+        if width <= 0 || height <= 0 {
+            return Err(format!(
+                "geometry dimensions must be positive, got {width}x{height}"
+            ));
+        }
+
+        Ok(Self {
+            x,
+            y,
+            width,
+            height,
+        })
+    }
 }
 
 impl fmt::Display for Rect {
@@ -171,5 +226,46 @@ mod tests {
         let r2 = Rect::new(1920, 0, 2560, 1440);
         let u = r1.union(&r2);
         assert_eq!(u, Rect::new(0, 0, 4480, 1440));
+    }
+
+    #[test]
+    fn test_format_geometry() {
+        assert_eq!(
+            Rect::new(100, 200, 1280, 720).format_geometry(),
+            "100,200 1280x720"
+        );
+        assert_eq!(
+            Rect::new(0, 0, 1920, 1080).format_geometry(),
+            "0,0 1920x1080"
+        );
+        assert_eq!(
+            Rect::new(-1920, 0, 800, 600).format_geometry(),
+            "-1920,0 800x600"
+        );
+    }
+
+    #[test]
+    fn test_parse_geometry_valid_and_roundtrip() {
+        let rect = Rect::parse_geometry("100,200 1280x720").unwrap();
+        assert_eq!(rect, Rect::new(100, 200, 1280, 720));
+        assert_eq!(rect.format_geometry(), "100,200 1280x720");
+
+        let neg = Rect::parse_geometry("  -1920,-50   640x480 \n").unwrap();
+        assert_eq!(neg, Rect::new(-1920, -50, 640, 480));
+        assert_eq!(Rect::parse_geometry(&neg.format_geometry()).unwrap(), neg);
+    }
+
+    #[test]
+    fn test_parse_geometry_rejects_invalid() {
+        assert!(Rect::parse_geometry("").is_err());
+        assert!(Rect::parse_geometry("100,200").is_err());
+        assert!(Rect::parse_geometry("100 200 300x400").is_err());
+        assert!(Rect::parse_geometry("100,200 300x400 extra").is_err());
+        assert!(Rect::parse_geometry("100:200 300x400").is_err());
+        assert!(Rect::parse_geometry("100,200 300*400").is_err());
+        assert!(Rect::parse_geometry("100,200 0x400").is_err());
+        assert!(Rect::parse_geometry("100,200 300x0").is_err());
+        assert!(Rect::parse_geometry("100,200 -10x400").is_err());
+        assert!(Rect::parse_geometry("abc,200 300x400").is_err());
     }
 }

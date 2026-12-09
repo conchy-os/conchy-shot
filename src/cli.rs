@@ -8,6 +8,12 @@ use std::path::PathBuf;
     about = "Modern Wayland screenshot & annotation tool with unified multi-monitor canvas for Conchy OS"
 )]
 pub struct Cli {
+    /// Select a region interactively and print its geometry as `X,Y WxH` on stdout
+    /// without saving to disk, copying to the clipboard, or sending notifications.
+    /// Exits 0 on selection, 1 on cancellation.
+    #[arg(long, global = true)]
+    pub select: bool,
+
     #[command(subcommand)]
     pub command: Option<Command>,
 }
@@ -95,5 +101,23 @@ mod tests {
     fn default_is_none_for_interactive() {
         let cli = Cli::parse_from(["conchy-shot"]);
         assert!(cli.command.is_none());
+        assert!(!cli.select);
+    }
+
+    #[test]
+    fn parses_select_flag_top_level() {
+        let cli = Cli::parse_from(["conchy-shot", "--select"]);
+        assert!(cli.select);
+        assert!(cli.command.is_none());
+    }
+
+    #[test]
+    fn parses_select_flag_with_area_subcommand() {
+        let cli = Cli::parse_from(["conchy-shot", "area", "--select", "--unified"]);
+        assert!(cli.select);
+        let Some(Command::Area(o)) = cli.command else {
+            panic!("area expected")
+        };
+        assert!(o.unified);
     }
 }

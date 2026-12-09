@@ -31,7 +31,8 @@
   - Primary KDL config: `~/.config/conchy/shot.kdl` (or `~/.config/conchy-shot/config.kdl`); reference example in `config/shot.kdl`.
   - TOML fallback: `~/.config/conchy/shot.toml` (or `~/.config/conchy-shot/config.toml`).
 - **CLI modes**:
-  - `conchy-shot` / `conchy-shot area`: Interactive region selection and annotation overlay (`--unified`, `--per-output`, `--write-to-disk`, `--show-pointer`, `--path <PATH>`, `--portal-output <PATH>`).
+  - `conchy-shot` / `conchy-shot area`: Interactive region selection and annotation overlay (`--unified`, `--per-output`, `--write-to-disk`, `--show-pointer`, `--path <PATH>`, `--portal-output <PATH>`, `--select`).
+  - `--select`: Geometry-only selection mode (compatible with `conchy-rec --geometry`). Prints the selected region as `X,Y WxH` on stdout without saving, copying to clipboard, or sending notifications, and exits `0` on selection or `1` on cancellation.
   - `--portal-output <PATH>`: Portal integration mode used by `xdg-desktop-portal-conchy`. Writes the selected area as a PNG to `<PATH>` only (no clipboard copy, no notification, no configured save path) and exits `0` on save or `1` on cancellation.
   - `conchy-shot screen`: Direct whole-output capture (`--output <NAME>`, `--write-to-disk`, `--show-pointer`, `--path <PATH>`).
   - `conchy-shot config-path`: Prints the resolved config path without starting Wayland capture.
