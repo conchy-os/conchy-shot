@@ -120,11 +120,16 @@ mod tests {
     fn rejects_unexpected_ready_signal() {
         let mut child = Command::new("sh")
             .arg("-c")
-            .arg("printf 'nope\n'")
+            .arg("printf 'nope\\n'; sleep 5")
             .stdout(Stdio::piped())
             .spawn()
             .expect("spawn helper");
         let err = wait_for_helper_ready(&mut child).expect_err("unexpected ready payload");
-        assert!(err.to_string().contains("unexpected readiness payload"));
+        let _ = child.kill();
+        let _ = child.wait();
+        assert!(
+            err.to_string().contains("unexpected readiness payload"),
+            "got: {err}"
+        );
     }
 }
