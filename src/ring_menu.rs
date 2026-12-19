@@ -60,27 +60,25 @@ impl RingMenu {
             (RingAction::Cancel, "✕", "Cancel (Esc)"),
         ];
 
-        // Determine base position: below bottom-right of selection if space permits, else above
-        let total_w = actions.len() as f64 * BUTTON_GAP;
-        let mut start_x = (selection.right() as f64 - total_w).max(16.0);
-        if start_x + total_w > output_size.width as f64 - 16.0 {
-            start_x = (output_size.width as f64 - total_w - 16.0).max(16.0);
-        }
-
-        let mut base_y = (selection.bottom() as f64 + 28.0).min(output_size.height as f64 - 28.0);
-        if base_y > output_size.height as f64 - 36.0 {
-            base_y = (selection.y as f64 - 28.0).max(28.0);
-        }
+        let gap = ((output_size.width as f64 - 32.) / actions.len() as f64).clamp(1., BUTTON_GAP);
+        let total_w = actions.len() as f64 * gap;
+        let start_x = (selection.x as f64 + (selection.width as f64 - total_w) / 2.)
+            .clamp(16., (output_size.width as f64 - total_w - 16.).max(16.));
+        let base_y = if selection.bottom() + 64 <= output_size.height {
+            selection.bottom() as f64 + 38.
+        } else {
+            (selection.y as f64 - 38.).max(28.)
+        };
 
         for (i, (action, icon, tooltip)) in actions.iter().enumerate() {
-            let cx = start_x + (i as f64) * BUTTON_GAP + BUTTON_RADIUS;
+            let cx = start_x + (i as f64 + 0.5) * gap;
             let cy = base_y;
             buttons.push(RingButton {
                 action: *action,
                 icon,
                 tooltip,
                 center: Point::new(cx as i32, cy as i32),
-                radius: BUTTON_RADIUS,
+                radius: BUTTON_RADIUS.min(gap * 0.45),
             });
         }
 
@@ -136,10 +134,10 @@ impl RingMenu {
         let w = (last.center.x - first.center.x) as f64 + (first.radius * 2.0) + 16.0;
         let h = (first.radius * 2.0) + 12.0;
 
-        cr.set_source_rgba(0.08, 0.08, 0.12, 0.90);
-        rounded_rect(cr, x0, y0, w, h, 14.0);
+        theme.panel_bg.set_source(cr);
+        rounded_rect(cr, x0, y0, w, h, 7.0);
         cr.fill_preserve()?;
-        cr.set_source_rgba(0.28, 0.30, 0.42, 0.85);
+        theme.panel_border.set_source(cr);
         cr.set_line_width(1.0);
         cr.stroke()?;
 
@@ -153,27 +151,21 @@ impl RingMenu {
                 _ => false,
             };
 
-            // Button circle
-            if is_active_tool {
-                cr.set_source_rgba(theme.accent.r, theme.accent.g, theme.accent.b, 0.9);
-            } else if is_hovered {
-                cr.set_source_rgba(0.25, 0.28, 0.38, 0.9);
-            } else {
-                cr.set_source_rgba(0.16, 0.17, 0.24, 0.85);
+            if matches!(i, 7 | 9) {
+                theme.panel_border.set_source(cr);
+                cr.rectangle(cx - btn.radius - 3., cy - 10., 1., 20.);
+                cr.fill()?;
             }
-            cr.arc(cx, cy, btn.radius, 0.0, TAU);
-            cr.fill_preserve()?;
-
-            // Button border
-            if is_active_tool {
-                cr.set_source_rgba(1.0, 1.0, 1.0, 0.8);
-                cr.set_line_width(1.5);
-            } else {
-                cr.set_source_rgba(0.35, 0.38, 0.50, 0.5);
-                cr.set_line_width(1.0);
+            if is_active_tool || is_hovered {
+                if is_active_tool {
+                    theme.accent.set_source(cr);
+                } else {
+                    theme.badge_bg.set_source(cr);
+                }
+                let r = btn.radius;
+                rounded_rect(cr, cx - r, cy - r, r * 2., r * 2., 5.);
+                cr.fill()?;
             }
-            cr.stroke()?;
-
             // Paint clean vector icon (no emoji/font dependency)
             paint_vector_icon(cr, btn.action, cx, cy, is_active_tool, current_color)?;
         }

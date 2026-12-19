@@ -75,13 +75,13 @@ pub struct Theme {
 impl Default for Theme {
     fn default() -> Self {
         Self {
-            panel_bg: rgb(0x22, 0x22, 0x33),
+            panel_bg: rgb(14, 14, 16),
             panel_border: rgb(0x44, 0x44, 0x55),
             text: rgb(0xE0, 0xE4, 0xF0),
             text_dim: rgb(0x99, 0x9D, 0xAA),
-            badge_bg: rgb(0x33, 0x33, 0x44),
-            badge_text: rgb(0x7A, 0xA2, 0xF7),
-            accent: rgb(0x7A, 0xA2, 0xF7),
+            badge_bg: rgb(50, 48, 46),
+            badge_text: rgb(224, 189, 166),
+            accent: rgb(224, 189, 166),
             dim_mask: rgba(0, 0, 0, 0.5),
         }
     }

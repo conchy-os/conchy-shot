@@ -15,8 +15,8 @@ copy-to-clipboard-on-save true
 ui {
     // Show floating radial action ring around the selection
     ring-menu true
-    // Theme: "tokyo-night" (default), "catppuccin-mocha", "nord", "gruvbox"
-    theme "catppuccin-mocha"
+    // Use the neutral selection toolbar.
+    theme "default"
     // Default annotation stroke thickness in pixels
     stroke-width 3.5
 }

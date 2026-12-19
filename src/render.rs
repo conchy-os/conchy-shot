@@ -7,7 +7,7 @@ use pango::{Alignment, FontDescription};
 use crate::geometry::{Point, Rect, Size};
 use crate::theme::Theme;
 
-pub const SELECTION_BORDER: i32 = 3;
+pub const SELECTION_BORDER: i32 = 2;
 pub const HANDLE_SIZE: i32 = 6;
 const PADDING: i32 = 8;
 const RADIUS: i32 = 16;
@@ -62,8 +62,7 @@ fn panel_markup(pointer_verb: &str, theme: &Theme) -> String {
     let bg = theme.badge_bg.to_hex_rgb();
     let fg = theme.badge_text.to_hex_rgb();
     format!(
-        "Press <span face='mono' bgcolor='{bg}' fgcolor='{fg}'> Space </span> to save the screenshot.\n\
-         Press <span face='mono' bgcolor='{bg}' fgcolor='{fg}'> P </span> to {pointer_verb} the pointer."
+        "<span face='mono' bgcolor='{bg}' fgcolor='{fg}'> Space </span>  Save       <span face='mono' bgcolor='{bg}' fgcolor='{fg}'> P </span>  {pointer_verb} cursor"
     )
 }
 
