@@ -91,12 +91,28 @@ struct ShmOutput {
     bg_surface_without: cairo::ImageSurface,
 }
 
-fn create_image_surface_from_pixel_surface(ps: &PixelSurface) -> Result<cairo::ImageSurface> {
-    let mut image = cairo::ImageSurface::create(cairo::Format::ARgb32, ps.width, ps.height)?;
-    {
-        let mut data = image.data()?;
-        data.copy_from_slice(&ps.data);
+// The SHM layer and all annotation coordinates are logical. Scale the
+// frozen frame once, including the source used by the pixelation preview.
+fn preview(frame: &PixelSurface, size: Size) -> Result<cairo::ImageSurface> {
+    let source = cairo::ImageSurface::create_for_data(
+        frame.data.clone(),
+        cairo::Format::ARgb32,
+        frame.width,
+        frame.height,
+        frame.width * 4,
+    )?;
+    if (frame.width, frame.height) == (size.width, size.height) {
+        return Ok(source);
     }
+    let image = cairo::ImageSurface::create(cairo::Format::ARgb32, size.width, size.height)?;
+    let cr = cairo::Context::new(&image)?;
+    cr.scale(
+        size.width as f64 / frame.width as f64,
+        size.height as f64 / frame.height as f64,
+    );
+    cr.set_source_surface(&source, 0., 0.)?;
+    cr.source().set_extend(cairo::Extend::Pad);
+    cr.paint()?;
     Ok(image)
 }
 
@@ -110,8 +126,8 @@ impl ShmRenderer {
         let mut renderer_outputs = Vec::with_capacity(outputs.len());
         for output in outputs {
             output.wl_surface.set_buffer_scale(1);
-            let bg_with = create_image_surface_from_pixel_surface(&output.with_pointer)?;
-            let bg_without = create_image_surface_from_pixel_surface(&output.without_pointer)?;
+            let bg_with = preview(&output.with_pointer, output.logical_size)?;
+            let bg_without = preview(&output.without_pointer, output.logical_size)?;
             renderer_outputs.push(ShmOutput {
                 wl_surface: output.wl_surface,
                 logical_size: output.logical_size,
@@ -144,7 +160,11 @@ impl ShmRenderer {
         let Some(output) = self.outputs.get_mut(index) else {
             anyhow::bail!("invalid output index {index} for shm renderer");
         };
-        output.logical_size = logical_size;
+        if output.logical_size != logical_size {
+            output.bg_surface_with = preview(&output.with_pointer, logical_size)?;
+            output.bg_surface_without = preview(&output.without_pointer, logical_size)?;
+            output.logical_size = logical_size;
+        }
         Ok(())
     }
 
@@ -1409,5 +1429,21 @@ mod tests {
         assert_eq!(handles[1], Rect::new(300 - half, 120 - half, hs, hs));
         assert_eq!(handles[2], Rect::new(100 - half, 280 - half, hs, hs));
         assert_eq!(handles[3], Rect::new(300 - half, 280 - half, hs, hs));
+    }
+}
+
+#[test]
+fn scaled_preview_includes_bottom_right_corner() {
+    for width in [6, 8] {
+        let mut frame = PixelSurface {
+            width,
+            height: 4,
+            data: vec![0; width as usize * 16],
+        };
+        for row in frame.data.chunks_exact_mut(width as usize * 4) {
+            row[width as usize * 2..].fill(255);
+        }
+        let mut surface = preview(&frame, Size::new(4, 2)).unwrap();
+        assert_eq!(&surface.data().unwrap()[28..32], &[255; 4]);
     }
 }
