@@ -52,9 +52,13 @@ impl PixelSurface {
 }
 
 pub fn build_panel_assets(theme: &Theme) -> Result<PanelAssets> {
+    scaled_panels(theme, 1)
+}
+
+pub(crate) fn scaled_panels(theme: &Theme, scale: i32) -> Result<PanelAssets> {
     Ok(PanelAssets {
-        show_pointer: render_panel(&panel_markup("show", theme), theme)?,
-        hide_pointer: render_panel(&panel_markup("hide", theme), theme)?,
+        show_pointer: render_panel(&panel_markup("show", theme), theme, scale)?,
+        hide_pointer: render_panel(&panel_markup("hide", theme), theme, scale)?,
     })
 }
 
@@ -149,10 +153,15 @@ pub fn paint_panel(
     output_size: Size,
     dragging_selection: bool,
 ) -> Result<Rect> {
-    let location = panel_location(output_size, Size::new(panel.width, panel.height));
+    let scale = cr.target().device_scale().0 as i32;
+    let location = panel_location(
+        output_size,
+        Size::new(panel.width / scale, panel.height / scale),
+    );
     let alpha = if dragging_selection { 0.3 } else { 0.9 };
 
     let mut surface = ImageSurface::create(Format::ARgb32, panel.width, panel.height)?;
+    surface.set_device_scale(scale.into(), scale.into());
     {
         let mut data = surface.data()?;
         data.copy_from_slice(&panel.data);
@@ -162,7 +171,12 @@ pub fn paint_panel(
     cr.paint_with_alpha(alpha)?;
     cr.restore()?;
 
-    Ok(Rect::new(location.x, location.y, panel.width, panel.height))
+    Ok(Rect::new(
+        location.x,
+        location.y,
+        panel.width / scale,
+        panel.height / scale,
+    ))
 }
 
 pub fn panel_location(output_size: Size, panel_size: Size) -> Point {
@@ -179,6 +193,15 @@ const DIMENSIONS_CORNER: f64 = 6.0;
 const DIMENSIONS_GAP: i32 = 8;
 
 pub fn render_dimensions_label(width: i32, height: i32, theme: &Theme) -> Result<PixelSurface> {
+    scaled_label(width, height, theme, 1)
+}
+
+pub(crate) fn scaled_label(
+    width: i32,
+    height: i32,
+    theme: &Theme,
+    scale: i32,
+) -> Result<PixelSurface> {
     let text = format!("{width} \u{00d7} {height}");
     let mut font = FontDescription::from_string(DIMENSIONS_FONT);
     font.set_absolute_size((13 * pango::SCALE) as f64);
@@ -200,8 +223,12 @@ pub fn render_dimensions_label(width: i32, height: i32, theme: &Theme) -> Result
     let ox = (DIMENSIONS_MAX_WIDTH - pill_w) / 2;
     let oy = (DIMENSIONS_MAX_HEIGHT - pill_h) / 2;
 
-    let surface =
-        ImageSurface::create(Format::ARgb32, DIMENSIONS_MAX_WIDTH, DIMENSIONS_MAX_HEIGHT)?;
+    let surface = ImageSurface::create(
+        Format::ARgb32,
+        DIMENSIONS_MAX_WIDTH * scale,
+        DIMENSIONS_MAX_HEIGHT * scale,
+    )?;
+    surface.set_device_scale(scale.into(), scale.into());
     {
         let cr = Context::new(&surface)?;
         rounded_rect(
@@ -236,8 +263,8 @@ pub fn render_dimensions_label(width: i32, height: i32, theme: &Theme) -> Result
 
     let data = surface.take_data()?;
     Ok(PixelSurface {
-        width: DIMENSIONS_MAX_WIDTH,
-        height: DIMENSIONS_MAX_HEIGHT,
+        width: DIMENSIONS_MAX_WIDTH * scale,
+        height: DIMENSIONS_MAX_HEIGHT * scale,
         data: data.to_vec(),
     })
 }
@@ -261,9 +288,14 @@ pub fn paint_dimensions(
     selection: Rect,
     output_size: Size,
 ) -> Result<()> {
-    let pos =
-        dimensions_label_position(selection, Size::new(label.width, label.height), output_size);
+    let scale = cr.target().device_scale().0 as i32;
+    let pos = dimensions_label_position(
+        selection,
+        Size::new(label.width / scale, label.height / scale),
+        output_size,
+    );
     let mut surface = ImageSurface::create(Format::ARgb32, label.width, label.height)?;
+    surface.set_device_scale(scale.into(), scale.into());
     {
         let mut data = surface.data()?;
         data.copy_from_slice(&label.data);
@@ -284,7 +316,7 @@ pub fn capture_button_hit(panel_rect: Rect, point: Point) -> bool {
     dx * dx + dy * dy <= radius * radius
 }
 
-fn render_panel(text: &str, theme: &Theme) -> Result<PixelSurface> {
+fn render_panel(text: &str, theme: &Theme, scale: i32) -> Result<PixelSurface> {
     let mut font = FontDescription::from_string(FONT);
     font.set_absolute_size((14 * pango::SCALE) as f64);
 
@@ -305,7 +337,8 @@ fn render_panel(text: &str, theme: &Theme) -> Result<PixelSurface> {
         (width, height)
     };
 
-    let surface = ImageSurface::create(Format::ARgb32, width, height)?;
+    let surface = ImageSurface::create(Format::ARgb32, width * scale, height * scale)?;
+    surface.set_device_scale(scale.into(), scale.into());
     {
         let cr = Context::new(&surface)?;
 
@@ -356,8 +389,8 @@ fn render_panel(text: &str, theme: &Theme) -> Result<PixelSurface> {
 
     let data = surface.take_data()?;
     Ok(PixelSurface {
-        width,
-        height,
+        width: width * scale,
+        height: height * scale,
         data: data.to_vec(),
     })
 }
@@ -374,6 +407,23 @@ fn rounded_rect(cr: &Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn double_scale_preserves_logical_panel_and_label_bounds() {
+        let theme = Theme::default();
+        let normal = build_panel_assets(&theme).unwrap().show_pointer;
+        let mut dense = scaled_panels(&theme, 2).unwrap().show_pointer;
+        assert_eq!(dense.data.len(), normal.data.len() * 4);
+        let target = ImageSurface::create(Format::ARgb32, 1600, 1000).unwrap();
+        target.set_device_scale(2., 2.);
+        let cr = Context::new(&target).unwrap();
+        let size = Size::new(800, 500);
+        let panel = paint_panel(&cr, &mut dense, size, false).unwrap();
+        assert_eq!((panel.width, panel.height), (normal.width, normal.height));
+        let label = scaled_label(300, 200, &theme, 2).unwrap();
+        assert_eq!(label.width, DIMENSIONS_MAX_WIDTH * 2);
+        paint_dimensions(&cr, &label, Rect::new(100, 100, 300, 200), size).unwrap();
+    }
 
     #[test]
     fn build_panel_assets_renders_pixel_buffers() {
