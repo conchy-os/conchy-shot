@@ -77,11 +77,12 @@ impl OverlayRenderer {
 
 pub(crate) struct ShmRenderer {
     outputs: Vec<ShmOutput>,
-    panels: PanelAssets,
     theme: Theme,
 }
 
 struct ShmOutput {
+    panels: PanelAssets,
+    scale: i32,
     wl_surface: wl_surface::WlSurface,
     logical_size: Size,
     pool: SlotPool,
@@ -91,8 +92,13 @@ struct ShmOutput {
     bg_surface_without: cairo::ImageSurface,
 }
 
-// The SHM layer and all annotation coordinates are logical. Scale the
-// frozen frame once, including the source used by the pixelation preview.
+// Keep logical input coordinates while painting at the output pixel density.
+fn scaled_preview(frame: &PixelSurface, size: Size, scale: i32) -> Result<cairo::ImageSurface> {
+    let img = preview(frame, Size::new(size.width * scale, size.height * scale))?;
+    img.set_device_scale(scale.into(), scale.into());
+    Ok(img)
+}
+
 fn preview(frame: &PixelSurface, size: Size) -> Result<cairo::ImageSurface> {
     let source = cairo::ImageSurface::create_for_data(
         frame.data.clone(),
@@ -125,15 +131,25 @@ impl ShmRenderer {
     ) -> Result<Self> {
         let mut renderer_outputs = Vec::with_capacity(outputs.len());
         for output in outputs {
-            output.wl_surface.set_buffer_scale(1);
-            let bg_with = preview(&output.with_pointer, output.logical_size)?;
-            let bg_without = preview(&output.without_pointer, output.logical_size)?;
+            let scale = output.scale_factor.max(1);
+            output.wl_surface.set_buffer_scale(scale);
+            let bg_with = scaled_preview(&output.with_pointer, output.logical_size, scale)?;
+            let bg_without = scaled_preview(&output.without_pointer, output.logical_size, scale)?;
             renderer_outputs.push(ShmOutput {
+                scale,
+                panels: if scale == 1 {
+                    panels.clone()
+                } else {
+                    crate::render::scaled_panels(&theme, scale)?
+                },
                 wl_surface: output.wl_surface,
                 logical_size: output.logical_size,
                 pool: SlotPool::new(
-                    (output.logical_size.width.max(1) * output.logical_size.height.max(1) * 4)
-                        as usize,
+                    (output.logical_size.width.max(1)
+                        * output.logical_size.height.max(1)
+                        * 4
+                        * scale
+                        * scale) as usize,
                     shm,
                 )
                 .context("failed to create shm pool")?,
@@ -146,23 +162,22 @@ impl ShmRenderer {
 
         Ok(Self {
             outputs: renderer_outputs,
-            panels,
             theme,
         })
     }
 
-    fn resize_output(
-        &mut self,
-        index: usize,
-        logical_size: Size,
-        _scale_factor: i32,
-    ) -> Result<()> {
+    fn resize_output(&mut self, index: usize, logical_size: Size, scale_factor: i32) -> Result<()> {
         let Some(output) = self.outputs.get_mut(index) else {
             anyhow::bail!("invalid output index {index} for shm renderer");
         };
-        if output.logical_size != logical_size {
-            output.bg_surface_with = preview(&output.with_pointer, logical_size)?;
-            output.bg_surface_without = preview(&output.without_pointer, logical_size)?;
+        let scale = scale_factor.max(1);
+        if output.logical_size != logical_size || output.scale != scale {
+            output.scale = scale;
+            output.wl_surface.set_buffer_scale(scale);
+            output.panels = crate::render::scaled_panels(&self.theme, scale)?;
+            output.bg_surface_with = scaled_preview(&output.with_pointer, logical_size, scale)?;
+            output.bg_surface_without =
+                scaled_preview(&output.without_pointer, logical_size, scale)?;
             output.logical_size = logical_size;
         }
         Ok(())
@@ -170,8 +185,8 @@ impl ShmRenderer {
 
     fn draw(&mut self, model: &SelectionModel) -> Result<()> {
         for (index, output) in self.outputs.iter_mut().enumerate() {
-            let width = output.logical_size.width.max(1) as u32;
-            let height = output.logical_size.height.max(1) as u32;
+            let width = physical_extent(output.logical_size.width, output.scale);
+            let height = physical_extent(output.logical_size.height, output.scale);
             let stride = width as i32 * 4;
             let (buffer, canvas) = output
                 .pool
@@ -185,6 +200,7 @@ impl ShmRenderer {
             let mut surface =
                 cairo::ImageSurface::create(cairo::Format::ARgb32, width as i32, height as i32)?;
             {
+                surface.set_device_scale(output.scale.into(), output.scale.into());
                 let cr = cairo::Context::new(&surface)?;
                 let bg_surface = if model.show_pointer {
                     &output.bg_surface_with
@@ -214,15 +230,20 @@ impl ShmRenderer {
                 )?;
 
                 let panel = if model.show_pointer {
-                    &mut self.panels.hide_pointer
+                    &mut output.panels.hide_pointer
                 } else {
-                    &mut self.panels.show_pointer
+                    &mut output.panels.show_pointer
                 };
                 let _panel_rect =
                     paint_panel(&cr, panel, output.logical_size, model.dragging_selection())?;
 
                 if let Some(sel) = model.selection_on_output(index) {
-                    let label = render_dimensions_label(sel.width, sel.height, &self.theme)?;
+                    let label = crate::render::scaled_label(
+                        sel.width,
+                        sel.height,
+                        &self.theme,
+                        output.scale,
+                    )?;
                     paint_dimensions(&cr, &label, sel, output.logical_size)?;
                 }
 
