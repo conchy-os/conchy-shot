@@ -11,6 +11,13 @@ use wayland_client::protocol::wl_output::Transform;
 use crate::geometry::Rect;
 
 pub fn apply_output_transform(image: DynamicImage, transform: Transform) -> DynamicImage {
+    // Output captures are opaque. Some XRGB buffers leave the unused
+    // byte at zero, which would make the frozen overlay and PNG invisible.
+    let mut image = image.into_rgba8();
+    for pixel in image.pixels_mut() {
+        pixel.0[3] = 255;
+    }
+    let image = DynamicImage::ImageRgba8(image);
     match transform {
         Transform::_90 => image::imageops::rotate90(&image).into(),
         Transform::_180 => image::imageops::rotate180(&image).into(),
@@ -148,6 +155,17 @@ impl CaptureBackend {
     }
 }
 
+fn pixel_rect(rect: Rect, sx: f64, sy: f64) -> Rect {
+    let x = |v: i32| (v as f64 * sx).round() as i32;
+    let y = |v: i32| (v as f64 * sy).round() as i32;
+    Rect::new(
+        x(rect.x),
+        y(rect.y),
+        x(rect.right()) - x(rect.x),
+        y(rect.bottom()) - y(rect.y),
+    )
+}
+
 impl CaptureSnapshot {
     pub fn crop_and_stitch(
         &self,
@@ -155,49 +173,60 @@ impl CaptureSnapshot {
         show_pointer: bool,
         annotations: &[crate::annotation::Annotation],
     ) -> Result<DynamicImage> {
-        let width = region.width.max(1) as u32;
-        let height = region.height.max(1) as u32;
+        // A shared pixel grid keeps seams aligned across mixed-DPI outputs.
+        let scale = self
+            .outputs
+            .iter()
+            .filter(|o| region.intersection(&o.logical_rect).is_some())
+            .map(|o| {
+                o.screenshot_without_pointer.width() as f64 / o.logical_rect.width.max(1) as f64
+            })
+            .fold(1.0_f64, f64::max);
+        let width = (region.width.max(1) as f64 * scale).round() as u32;
+        let height = (region.height.max(1) as f64 * scale).round() as u32;
         let mut final_img = image::RgbaImage::new(width, height);
 
         for output in &self.outputs {
-            if let Some(intersection) = region.intersection(&output.logical_rect) {
-                let src_img = if show_pointer {
-                    output.screenshot_with_pointer.to_rgba8()
-                } else {
-                    output.screenshot_without_pointer.to_rgba8()
-                };
-
-                let scale_x = src_img.width() as f64 / output.logical_rect.width.max(1) as f64;
-                let scale_y = src_img.height() as f64 / output.logical_rect.height.max(1) as f64;
-
-                let local_x = intersection.x - output.logical_rect.x;
-                let local_y = intersection.y - output.logical_rect.y;
-
-                let dst_x = (intersection.x - region.x) as u32;
-                let dst_y = (intersection.y - region.y) as u32;
-
-                for dy in 0..intersection.height as u32 {
-                    for dx in 0..intersection.width as u32 {
-                        let sx = ((local_x as f64 + dx as f64) * scale_x) as u32;
-                        let sy = ((local_y as f64 + dy as f64) * scale_y) as u32;
-                        if sx < src_img.width() && sy < src_img.height() {
-                            let px = src_img.get_pixel(sx, sy);
-                            let target_x = dst_x + dx;
-                            let target_y = dst_y + dy;
-                            if target_x < width && target_y < height {
-                                final_img.put_pixel(target_x, target_y, *px);
-                            }
-                        }
-                    }
-                }
+            let bounds = output.logical_rect;
+            let Some(part) = region.intersection(&bounds) else {
+                continue;
+            };
+            let src = if show_pointer {
+                &output.screenshot_with_pointer
+            } else {
+                &output.screenshot_without_pointer
+            };
+            let crop = pixel_rect(
+                part.translate(-bounds.x, -bounds.y),
+                src.width() as f64 / bounds.width as f64,
+                src.height() as f64 / bounds.height as f64,
+            );
+            let dst = pixel_rect(part.translate(-region.x, -region.y), scale, scale);
+            let mut tile = src.crop_imm(
+                crop.x as u32,
+                crop.y as u32,
+                crop.width as u32,
+                crop.height as u32,
+            );
+            if crop.width != dst.width || crop.height != dst.height {
+                tile = tile.resize_exact(
+                    dst.width as u32,
+                    dst.height as u32,
+                    image::imageops::FilterType::Triangle,
+                );
             }
+            image::imageops::replace(&mut final_img, &tile, dst.x.into(), dst.y.into());
         }
 
         // Apply blur / pixelation annotations first
         for ann in annotations {
             if let crate::annotation::Annotation::Blur { rect, cell_size } = ann {
-                let local_rect = rect.translate(-region.x, -region.y);
-                crate::annotation::apply_pixelate(&mut final_img, local_rect, *cell_size as u32);
+                let local_rect = pixel_rect(rect.translate(-region.x, -region.y), scale, scale);
+                crate::annotation::apply_pixelate(
+                    &mut final_img,
+                    local_rect,
+                    (*cell_size as f64 * scale).round() as u32,
+                );
             }
         }
 
@@ -224,6 +253,7 @@ impl CaptureSnapshot {
                 }
 
                 let cr = cairo::Context::new(&surface)?;
+                cr.scale(scale, scale);
                 for ann in annotations {
                     if !matches!(ann, crate::annotation::Annotation::Blur { .. }) {
                         let local_ann = ann.translate(-region.x, -region.y);
@@ -366,4 +396,32 @@ mod tests {
         assert_eq!(rotated.width(), 1080);
         assert_eq!(rotated.height(), 1920);
     }
+}
+
+#[test]
+fn crop_keeps_native_pixels_at_double_scale() {
+    let img = DynamicImage::ImageRgba8(image::RgbaImage::from_fn(8, 8, |x, y| {
+        image::Rgba([x as u8, y as u8, 0, 255])
+    }));
+    let snap = CaptureSnapshot {
+        outputs: vec![CaptureOutput {
+            name: "test".into(),
+            logical_rect: Rect::new(-4, 0, 4, 4),
+            screenshot_with_pointer: img.clone(),
+            screenshot_without_pointer: img,
+        }],
+    };
+    let result = snap
+        .crop_and_stitch(Rect::new(-2, 1, 2, 3), false, &[])
+        .unwrap()
+        .to_rgba8();
+    assert_eq!(result.dimensions(), (4, 6));
+    assert_eq!(result.get_pixel(3, 5).0, [7, 7, 0, 255]);
+}
+
+#[test]
+fn unused_xrgb_byte_does_not_make_screenshots_transparent() {
+    let source = image::RgbaImage::from_pixel(1, 1, image::Rgba([1, 2, 3, 0]));
+    let out = apply_output_transform(source.into(), Transform::Normal);
+    assert_eq!(out.to_rgba8().get_pixel(0, 0).0, [1, 2, 3, 255]);
 }
