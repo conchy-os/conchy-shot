@@ -1,19 +1,16 @@
-use std::f64::consts::{PI, TAU};
+use std::f64::consts::PI;
 
 use anyhow::Result;
 use cairo::{Context, Format, ImageSurface};
-use pango::{Alignment, FontDescription};
+use pango::FontDescription;
 
 use crate::geometry::{Point, Rect, Size};
 use crate::theme::Theme;
 
 pub const SELECTION_BORDER: i32 = 2;
 pub const HANDLE_SIZE: i32 = 6;
-const PADDING: i32 = 8;
-const RADIUS: i32 = 16;
-const BORDER: f64 = 1.0;
-const CORNER_RADIUS: f64 = 8.0;
-const FONT: &str = "sans 14px";
+const BOTTOM_MARGIN: i32 = 16;
+const FONT: &str = "Noto Sans 14px";
 
 #[derive(Debug, Clone)]
 pub struct PixelSurface {
@@ -56,18 +53,21 @@ pub fn build_panel_assets(theme: &Theme) -> Result<PanelAssets> {
 }
 
 pub(crate) fn scaled_panels(theme: &Theme, scale: i32) -> Result<PanelAssets> {
+    let ru = ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .into_iter()
+        .filter_map(|name| std::env::var(name).ok())
+        .find(|s| !s.is_empty())
+        .is_some_and(|s| s.starts_with("ru"));
+    let (save, show, hide) = if ru {
+        ("Сохранить", "Показать курсор", "Скрыть курсор")
+    } else {
+        ("Save", "Show cursor", "Hide cursor")
+    };
+    let label = |action| format!("<b>Space</b>  {save}        <b>P</b>  {action}");
     Ok(PanelAssets {
-        show_pointer: render_panel(&panel_markup("show", theme), theme, scale)?,
-        hide_pointer: render_panel(&panel_markup("hide", theme), theme, scale)?,
+        show_pointer: render_panel(&label(show), theme, scale)?,
+        hide_pointer: render_panel(&label(hide), theme, scale)?,
     })
-}
-
-fn panel_markup(pointer_verb: &str, theme: &Theme) -> String {
-    let bg = theme.badge_bg.to_hex_rgb();
-    let fg = theme.badge_text.to_hex_rgb();
-    format!(
-        "<span face='mono' bgcolor='{bg}' fgcolor='{fg}'> Space </span>  Save       <span face='mono' bgcolor='{bg}' fgcolor='{fg}'> P </span>  {pointer_verb} cursor"
-    )
 }
 
 pub fn paint_background(cr: &Context, surface: &mut PixelSurface, target_size: Size) -> Result<()> {
@@ -181,7 +181,7 @@ pub fn paint_panel(
 
 pub fn panel_location(output_size: Size, panel_size: Size) -> Point {
     let x = ((output_size.width - panel_size.width) / 2).max(0);
-    let y = (output_size.height - panel_size.height - PADDING * 2).max(0);
+    let y = (output_size.height - panel_size.height - BOTTOM_MARGIN).max(0);
     Point::new(x, y)
 }
 
@@ -308,81 +308,31 @@ pub fn paint_dimensions(
 }
 
 pub fn capture_button_hit(panel_rect: Rect, point: Point) -> bool {
-    let radius = RADIUS - 2;
-    let xc = panel_rect.x + PADDING + radius;
-    let yc = panel_rect.y + panel_rect.height / 2;
-    let dx = point.x - xc;
-    let dy = point.y - yc;
-    dx * dx + dy * dy <= radius * radius
+    // Keep the save label clickable without retaining the old circular hit area.
+    panel_rect.contains(point) && point.x < panel_rect.x + panel_rect.width / 2
 }
 
 fn render_panel(text: &str, theme: &Theme, scale: i32) -> Result<PixelSurface> {
-    let mut font = FontDescription::from_string(FONT);
-    font.set_absolute_size((14 * pango::SCALE) as f64);
-
-    let (width, height) = {
-        let surface = ImageSurface::create(Format::ARgb32, 0, 0)?;
-        let cr = Context::new(&surface)?;
-        let layout = pangocairo::functions::create_layout(&cr);
-        layout.context().set_round_glyph_positions(false);
-        layout.set_font_description(Some(&font));
-        layout.set_alignment(Alignment::Left);
-        layout.set_markup(text);
-        layout.set_spacing(2 * 1024);
-
-        let (mut width, mut height) = layout.pixel_size();
-        width += PADDING + RADIUS * 2 + PADDING + PADDING;
-        height = height.max(RADIUS * 2);
-        height += PADDING * 2;
-        (width, height)
-    };
-
+    let font = FontDescription::from_string(FONT);
+    let measure = ImageSurface::create(Format::ARgb32, 1, 1)?;
+    let layout = pangocairo::functions::create_layout(&Context::new(&measure)?);
+    layout.context().set_round_glyph_positions(false);
+    layout.set_font_description(Some(&font));
+    layout.set_markup(text);
+    let (ink, _) = layout.pixel_extents();
+    let width = ink.width() + 8;
+    let height = 28.max(ink.height() + 4);
     let surface = ImageSurface::create(Format::ARgb32, width * scale, height * scale)?;
     surface.set_device_scale(scale.into(), scale.into());
     {
         let cr = Context::new(&surface)?;
-
-        // Rounded-rect background
-        let inset = BORDER / 2.0;
-        rounded_rect(
-            &cr,
-            inset,
-            inset,
-            width as f64 - BORDER,
-            height as f64 - BORDER,
-            CORNER_RADIUS,
-        );
-        cr.save()?;
-        cr.clip_preserve();
-        theme.panel_bg.set_source(&cr);
-        cr.paint()?;
-        cr.restore()?;
-
-        // Border stroke along the same path
-        theme.panel_border.set_source(&cr);
-        cr.set_line_width(BORDER);
-        cr.stroke()?;
-
-        // Capture button — single accent-filled circle
-        let yc = f64::from(height / 2);
-        let r = f64::from(RADIUS);
-        cr.new_sub_path();
-        cr.arc(f64::from(PADDING) + r, yc, r - 3.0, 0.0, TAU);
-        theme.accent.set_source(&cr);
-        cr.fill()?;
-
-        // Panel text
-        cr.move_to(
-            f64::from(PADDING + RADIUS * 2 + PADDING),
-            f64::from(PADDING),
-        );
-        let layout = pangocairo::functions::create_layout(&cr);
-        layout.context().set_round_glyph_positions(false);
-        layout.set_font_description(Some(&font));
-        layout.set_alignment(Alignment::Left);
-        layout.set_markup(text);
-        layout.set_spacing(2 * 1024);
-
+        let x = f64::from(4 - ink.x());
+        let y = f64::from((height - ink.height()) / 2 - ink.y());
+        // A thin shadow keeps the unboxed text readable over bright selections.
+        cr.move_to(x, y + 1.);
+        cr.set_source_rgba(0., 0., 0., 0.75);
+        pangocairo::functions::show_layout(&cr, &layout);
+        cr.move_to(x, y);
         theme.text.set_source(&cr);
         pangocairo::functions::show_layout(&cr, &layout);
     }
@@ -407,6 +357,28 @@ fn rounded_rect(cr: &Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hints_are_unboxed_and_centered_at_the_bottom() {
+        for scale in [1, 2] {
+            let assets = scaled_panels(&Theme::default(), scale).unwrap();
+            for label in [assets.show_pointer, assets.hide_pointer] {
+                let w = label.width / scale;
+                let h = label.height / scale;
+                let pos = panel_location(Size::new(1560, 1040), Size::new(w, h));
+                assert_eq!(pos, Point::new((1560 - w) / 2, 1040 - h - 16));
+                let rows = label.data.chunks_exact(label.width as usize * 4);
+                let mut ink = rows
+                    .enumerate()
+                    .filter(|(_, r)| r.as_chunks::<4>().0.iter().any(|p| p[3] > 128))
+                    .map(|(i, _)| i as i32);
+                let top = ink.next().unwrap();
+                let bottom = label.height - 1 - ink.next_back().unwrap();
+                assert!(top > 0 && bottom > 0);
+                assert!((top - bottom).abs() <= 2 * scale);
+            }
+        }
+    }
 
     #[test]
     fn double_scale_preserves_logical_panel_and_label_bounds() {
