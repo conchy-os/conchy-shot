@@ -14,10 +14,14 @@ pub struct OutputState {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ButtonState {
     Up,
+    Toolbar {
+        action: Option<RingAction>,
+        output_index: usize,
+        last_point: Point,
+    },
     Down {
         output_index: usize,
         last_point: Point,
-        on_capture_button: bool,
         moving: bool,
     },
 }
@@ -26,6 +30,7 @@ pub enum ButtonState {
 pub enum PointerUpOutcome {
     None,
     Redraw,
+    Copy,
     Confirm,
     Cancel,
 }
@@ -145,13 +150,7 @@ impl SelectionModel {
     }
 
     pub fn dragging_selection(&self) -> bool {
-        matches!(
-            self.button,
-            ButtonState::Down {
-                on_capture_button: false,
-                ..
-            }
-        )
+        matches!(self.button, ButtonState::Down { .. })
     }
 
     fn to_global(&self, output_index: usize, local_point: Point) -> Point {
@@ -194,6 +193,13 @@ impl SelectionModel {
         }
     }
 
+    fn ring_action_at(&self, index: usize, point: Point) -> Option<RingAction> {
+        if index != self.selected_output {
+            return None;
+        }
+        self.ring_menu.as_ref()?.hit_test(point)
+    }
+
     pub fn pointer_down(
         &mut self,
         output_index: usize,
@@ -204,14 +210,14 @@ impl SelectionModel {
             return false;
         }
 
-        // Check if RingMenu was clicked
-        if let Some(ring) = &self.ring_menu {
-            if output_index == self.selected_output {
-                if let Some(action) = ring.hit_test(point) {
-                    self.handle_ring_action(action);
-                    return true;
-                }
-            }
+        let action = self.ring_action_at(output_index, point);
+        if action.is_some() || over_capture_button {
+            self.button = ButtonState::Toolbar {
+                action,
+                output_index,
+                last_point: point,
+            };
+            return true;
         }
 
         let global_point = self.to_global(output_index, point);
@@ -223,7 +229,6 @@ impl SelectionModel {
             self.button = ButtonState::Down {
                 output_index,
                 last_point: point,
-                on_capture_button: over_capture_button,
                 moving: false,
             };
         } else {
@@ -232,13 +237,12 @@ impl SelectionModel {
             self.button = ButtonState::Down {
                 output_index,
                 last_point: point,
-                on_capture_button: false,
                 moving: false,
             };
             self.start_annotation(global_point);
         }
 
-        !over_capture_button
+        true
     }
 
     fn start_annotation(&mut self, global_point: Point) {
@@ -295,31 +299,17 @@ impl SelectionModel {
     }
 
     pub fn pointer_motion(&mut self, output_index: usize, point: Point) -> bool {
-        // Update RingMenu hover if on selected output
-        if output_index == self.selected_output {
-            if let Some(ring) = &mut self.ring_menu {
-                ring.update_hover(point);
-            }
+        let hover_changed = output_index == self.selected_output
+            && self
+                .ring_menu
+                .as_mut()
+                .is_some_and(|ring| ring.update_hover(point));
+        if let ButtonState::Toolbar { last_point, .. } = &mut self.button {
+            *last_point = point;
         }
-
-        let ButtonState::Down {
-            on_capture_button,
-            moving,
-            ..
-        } = self.button
-        else {
-            return false;
+        let ButtonState::Down { moving, .. } = self.button else {
+            return hover_changed;
         };
-
-        if on_capture_button {
-            self.button = ButtonState::Down {
-                output_index,
-                last_point: point,
-                on_capture_button,
-                moving,
-            };
-            return false;
-        }
 
         let global_point = self.to_global(output_index, point);
 
@@ -369,7 +359,6 @@ impl SelectionModel {
         self.button = ButtonState::Down {
             output_index,
             last_point: point,
-            on_capture_button,
             moving,
         };
         true
@@ -381,16 +370,26 @@ impl SelectionModel {
         point: Point,
         still_over_capture_button: bool,
     ) -> PointerUpOutcome {
-        let ButtonState::Down {
-            on_capture_button, ..
-        } = self.button
-        else {
-            return PointerUpOutcome::None;
-        };
-
-        self.button = ButtonState::Up;
-        if on_capture_button && still_over_capture_button {
-            return PointerUpOutcome::Confirm;
+        match std::mem::replace(&mut self.button, ButtonState::Up) {
+            ButtonState::Up => return PointerUpOutcome::None,
+            ButtonState::Toolbar {
+                action,
+                output_index: pressed_on,
+                ..
+            } => {
+                if pressed_on != output_index {
+                    return PointerUpOutcome::None;
+                }
+                let released = self.ring_action_at(output_index, point);
+                return match action {
+                    Some(action) if released == Some(action) => self.handle_ring_action(action),
+                    None if still_over_capture_button && released.is_none() => {
+                        PointerUpOutcome::Confirm
+                    }
+                    _ => PointerUpOutcome::None,
+                };
+            }
+            ButtonState::Down { .. } => {}
         }
 
         if self.active_tool == Tool::Select {
@@ -436,7 +435,8 @@ impl SelectionModel {
                 self.undo();
                 PointerUpOutcome::Redraw
             }
-            RingAction::Copy | RingAction::Save => PointerUpOutcome::Confirm,
+            RingAction::Copy => PointerUpOutcome::Copy,
+            RingAction::Save => PointerUpOutcome::Confirm,
             RingAction::Cancel => PointerUpOutcome::Cancel,
         }
     }
@@ -477,7 +477,6 @@ impl SelectionModel {
         if let ButtonState::Down {
             output_index,
             last_point,
-            on_capture_button,
             ..
         } = self.button
         {
@@ -486,7 +485,6 @@ impl SelectionModel {
             self.button = ButtonState::Down {
                 output_index,
                 last_point,
-                on_capture_button,
                 moving,
             };
         }
@@ -585,6 +583,41 @@ mod tests {
                 logical_rect: Rect::new(1920, 0, 2560, 1440),
             },
         ]
+    }
+
+    #[test]
+    fn toolbar_clicks_preserve_selection_and_dispatch_once() {
+        let mut model = SelectionModel::new(outputs(), 1, true);
+        let original = model.capture_region();
+        for (action, outcome) in [
+            (RingAction::Copy, PointerUpOutcome::Copy),
+            (RingAction::Save, PointerUpOutcome::Confirm),
+            (RingAction::Cancel, PointerUpOutcome::Cancel),
+        ] {
+            let p = model
+                .ring_menu
+                .as_ref()
+                .unwrap()
+                .buttons
+                .iter()
+                .find(|b| b.action == action)
+                .unwrap()
+                .center;
+            assert!(model.pointer_down(1, p, false));
+            assert_eq!(model.pointer_up(1, p, false), outcome);
+            assert_eq!(model.pointer_up(1, p, false), PointerUpOutcome::None);
+            assert!(model.pointer_down(1, p, false));
+            model.pointer_motion(1, Point::new(0, 0));
+            assert_eq!(
+                model.pointer_up(1, Point::new(0, 0), false),
+                PointerUpOutcome::None
+            );
+            assert_eq!(model.capture_region(), original);
+        }
+        let p = Point::new(10, 10);
+        assert!(model.pointer_down(1, p, true));
+        assert_eq!(model.pointer_up(1, p, true), PointerUpOutcome::Confirm);
+        assert_eq!(model.capture_region(), original);
     }
 
     #[test]

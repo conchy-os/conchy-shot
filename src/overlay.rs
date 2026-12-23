@@ -389,11 +389,11 @@ impl OverlayApp {
         match model.pointer_up(overlay_index, point, over_button) {
             PointerUpOutcome::None => {}
             PointerUpOutcome::Redraw => self.dirty = true,
-            PointerUpOutcome::Confirm => {
+            outcome @ (PointerUpOutcome::Copy | PointerUpOutcome::Confirm) => {
                 self.exit = Some(Some(OverlayResult {
                     region: model.capture_region(),
                     show_pointer: model.show_pointer,
-                    write_to_disk: true,
+                    write_to_disk: outcome == PointerUpOutcome::Confirm,
                     annotations: model.annotations.clone(),
                 }));
             }
@@ -795,6 +795,21 @@ impl TouchHandler for OverlayApp {
         _time: u32,
         _id: i32,
     ) {
+        if let Some(
+            ButtonState::Toolbar {
+                output_index,
+                last_point,
+                ..
+            }
+            | ButtonState::Down {
+                output_index,
+                last_point,
+                ..
+            },
+        ) = self.model.as_ref().map(SelectionModel::button_state)
+        {
+            self.handle_surface_pointer_up(output_index, last_point);
+        }
     }
 
     fn motion(
