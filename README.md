@@ -1,49 +1,16 @@
-# Conchy Shot (`conchy-shot`)
+# Conchy Shot
 
-> **Next-generation Wayland screenshot and annotation tool with unified multi-monitor canvas, built for [Conchy OS](https://github.com/conchy-os/conchy-os) in pure Rust.**
+Drag across one or more Wayland displays to capture a region. Add arrows, text and numbered steps before saving a PNG or copying it to the clipboard.
 
-`conchy-shot` combines the beloved interactive workflow and rich toolset of **Flameshot** with a pure Rust, zero-lag Wayland-native architecture.
+[Conchy OS](https://github.com/conchy-os/conchy-os) · [Screen recording](https://github.com/conchy-os/conchy-rec) · [Portal](https://github.com/conchy-os/conchy-portal) · [Draw](https://github.com/conchy-os/conchy-draw)
 
----
+![Three steps marked on a diagram with the annotation toolbar below the selection](docs/media/annotate.jpg)
 
-## ⚡ Why `conchy-shot` over Flameshot?
+## Capture a region
 
-| Feature | Flameshot (C++ / Qt) | `conchy-shot` (Rust / Wayland) |
-| :--- | :--- | :--- |
-| **Language & Runtime** | C++17 + Heavy Qt6/Qt5 Stack | **100% Pure Rust** |
-| **Dependencies Footprint** | **180 – 300+ MB** of Qt libraries | **<10 MB** standalone binary |
-| **Multi-Monitor Canvas** | ❌ Broken / crashes / cursor offsets |  **Unified Cross-Monitor Canvas** (drag across screens seamlessly) |
-| **Fullscreen Mode Impact** | ❌ Steals focus, breaks fullscreen games |  **Zero-Impact (`zwlr_layer_shell_v1` on Overlay layer)** |
-| **Startup Latency** | 500 – 1500 ms (D-Bus / Portal roundtrips) | **<10 ms** (instant frame freeze) |
-| **Configuration** | INI | **KDL (`shot.kdl`)** & TOML |
+Run `conchy-shot`, drag a selection and press **S** to place numbered markers. **A** draws an arrow, **B** pixelates an area and **Ctrl+Z** undoes a mark. Use `--per-output` to keep a selection on one monitor. For scripts, `conchy-shot --select` prints only the geometry.
 
----
-
-## ✨ Features
-
-- **🌐 Unified Multi-Monitor Canvas (Default):**
-  - Seamlessly select, crop, and annotate across multiple displays with different resolutions and scaling factors.
-  - Easily switch to isolated per-monitor mode via `--per-output` or `multi-monitor "per-output"` in config.
-- **🎨 Flameshot-Inspired Tool Ring / Radial Dock:**
-  - Modern, dark-glass floating action ring positioned intelligently near the selection bounding box.
-  - Instant tool switching, color cycling, and quick action buttons.
-- **✏️ Comprehensive Annotation Tools:**
-  - ↗️ **Arrow:** Directional arrow with smoothed angle and balanced head.
-  - 🔲 **Rectangle:** Clean geometric box for framing UI elements.
-  - ✎ **Pencil:** Smooth freehand drawing.
-  - ▦ **Blur / Pixelate:** Mosaic block pixelation for obscuring passwords, tokens, and sensitive data.
-  - ① **Step Markers:** Sequentially numbered badges (`1`, `2`, `3`...) for tutorials and bug reports.
-  - **T** **Text:** Crisp Pango/Cairo typography.
-  - ↶ **Undo Stack:** Full undo history (`Ctrl+Z`).
-- **🛡️ Wayland Layer-Shell Overlay:**
-  - Uses `zwlr_layer_shell_v1` at `Layer::Overlay` with exclusive input.
-  - Never kicks games out of exclusive fullscreen, never interrupts video playback, and never causes screen flicker.
-- **📋 Persistent Wayland Clipboard:**
-  - Built-in clipboard server keeps screenshot data available in the Wayland clipboard (`wl-clipboard-rs`) even after the tool exits.
-
----
-
-## ⌨️ Default Keybindings
+## Default Keybindings
 
 | Key | Action |
 | :--- | :--- |
@@ -66,7 +33,7 @@
 
 ---
 
-## ⚙️ Configuration (`shot.kdl`)
+## Configuration (`shot.kdl`)
 
 Place configuration at `~/.config/conchy/shot.kdl` (or `~/.config/conchy-shot/config.kdl`):
 
@@ -85,14 +52,14 @@ copy-to-clipboard-on-save true
 // UI Preferences
 ui {
     ring-menu true
-    theme "catppuccin-mocha" // "tokyo-night" | "catppuccin-mocha" | "nord" | "gruvbox"
+    theme "default"
     stroke-width 3.5
 }
 ```
 
 ---
 
-## 🚀 Usage
+## Usage
 
 ```bash
 # Interactive selection (default when invoked with no arguments)
@@ -112,17 +79,17 @@ conchy-shot config-path
 
 ---
 
-## 📦 Building from Source
+## Building from Source
 
 ```bash
 git clone https://github.com/conchy-os/conchy-shot.git
 cd conchy-shot
 cargo build --release
-sudo cp target/release/conchy-shot /usr/local/bin/
+target/release/conchy-shot --help
 ```
 
 ---
 
-## 📄 License
+## License
 
-GPL-3.0-or-later. Built with pride for **Conchy OS**.
+GPL-3.0-or-later.
